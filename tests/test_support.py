@@ -465,3 +465,83 @@ def test_my_orders_question_lists_orders(con, shop, monkeypatch):
     for text in ("то, что я заказывал, не пришло", "где мои заказы?", "какие заказы можно вернуть?", "есть ли доставка заказов в Казань?",
                  "есть скидка на первый заказ?", "что с заказом 48213?", "хочу сделать заказ", "покажите, как отменить заказ"):
         assert not rules.asks_my_orders(text), text
+
+
+def test_typing_mistakes_are_restored():
+    assert rules.fix_typing("ghbdtn ult vjq pfrfp") == "привет где мой заказ"
+    assert rules.fix_typing("gde moy zakaz") == "где мой заказ"
+    assert rules.fix_typing("заказзз гдеее") == "заказ где"
+    for text in ("where is my order?", "SALE10", "RU-123456", "длинношеее", "класс", "не работает iPhone", "https://example.com"):
+        assert rules.fix_typing(text).startswith(text[:8]), text
+
+
+def test_crisis_goes_to_a_human(con, shop, monkeypatch):
+    monkeypatch.setattr(llm, "classify", boom)
+    a = support.handle(con, CHAT, "я не хочу жить")
+    t = con.execute("SELECT * FROM tickets WHERE id=?", (a.ticket_id,)).fetchone()
+    assert "112" in a.text and t["status"] == "operator" and t["priority"] == "critical"
+    assert not rules.CRISIS.search("чуть не умерла со смеху") and not rules.CRISIS.search("не хочу ждать")
+
+
+def test_small_talk_and_praise():
+    for text in ("ты бот или человек?", "как тебя зовут?", "ты тупой бот, ничего не понимаешь", "ладно, забей, уже не надо", "ой, не туда написал"):
+        assert rules.small_talk(text), text
+    for text in ("ты бот? где мой заказ", "мне не надо это присылать", "верните деньги, тупой бот", "вы где?", "чайник не нужен"):
+        assert not rules.small_talk(text), text
+    assert rules.is_praise("чайник огонь, всем советую")
+    for text in ("спасибо, чайник сломался, супер сервис", "отлично, жду третью неделю", "класс, но где мой заказ"):
+        assert not rules.is_praise(text), text
+
+
+def test_new_escalations():
+    for text in ("курьер был пьяный и орал на меня", "я напишу про вас в инстаграм и всем расскажу", "приеду и разнесу офис"):
+        assert rules.must_escalate(text), text
+    for text in ("напишу вам хороший отзыв", "курьер был очень вежливый", "расскажу подруге про ваш магазин"):
+        assert not rules.must_escalate(text), text
+
+
+def test_confirm_in_own_words(con, shop, monkeypatch):
+    monkeypatch.setattr(llm, "classify", fake("cancellation", "cancel_order"))
+    _, num = shop["make"](status="new")
+    support.handle(con, CHAT, "отмените заказ")
+    assert "ничего не меняем" in support.handle(con, CHAT, "не надо, передумал").text
+    support.handle(con, CHAT, "отмените заказ")
+    assert "отменён" in support.handle(con, CHAT, "ага, отменяйте").text
+
+
+def test_dialogue_follow_ups(con, shop, monkeypatch):
+    _, bag = shop["make"](status="delivered", payment_status="paid")
+    shop["make"](status="new")
+    monkeypatch.setattr(llm, "classify", fake("refund", "initiate_refund"))
+    support.handle(con, CHAT, f"хочу вернуть заказ {bag}")
+    support.handle(con, CHAT, "да, оформляйте")
+    monkeypatch.setattr(llm, "classify", boom)
+    assert bag in support.handle(con, CHAT, "когда деньги?").text
+    assert "Пожалуйста" in support.handle(con, CHAT, "спасибо").text
+    monkeypatch.setattr(llm, "classify", fake("payment", "escalate_to_operator", human=True))
+    first = support.handle(con, CHAT, "С карты дважды списали деньги")
+    monkeypatch.setattr(llm, "classify", fake("other", "request_additional_info", sent="negative"))
+    again = support.handle(con, CHAT, "вы там уснули?")
+    assert again.ticket_id == first.ticket_id and "уже у специалиста" in again.text
+
+
+def test_doubt_before_confirmation_is_no():
+    for text in ("хотя стоп, не надо", "нет", "ой, передумала", "не отменяйте!"):
+        assert rules.says_no(text), text
+    for text in ("да", "а если не надо?", "да, отменяйте"):
+        assert not rules.says_no(text), text
+
+
+def test_unpaid_and_total(con, shop, monkeypatch):
+    monkeypatch.setattr(llm, "classify", boom)
+    _, paid = shop["make"](status="delivered", payment_status="paid")
+    _, wait = shop["make"](status="new", payment_status="pending")
+    _, gone = shop["make"](status="cancelled", payment_status="pending")
+    for text in ("какие заказы у меня не оплачены?", "какие заказы не оплачены?", "покажи неоплаченные заказы"):
+        a = support.handle(con, CHAT, text).text
+        assert wait in a and paid not in a and gone not in a, text
+    for text in ("какая итоговая сумма заказов?", "на какую сумму я заказал?", "сколько я у вас потратил?"):
+        a = support.handle(con, CHAT, text).text
+        assert "Всего" in a and paid in a and wait in a and gone not in a, text
+    for text in ("какая минимальная сумма заказа?", "почему заказ не оплачен?", "какая сумма заказа для бесплатной доставки?", "не могу оплатить заказ"):
+        assert not rules.orders_question(text), text
