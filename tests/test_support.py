@@ -545,3 +545,34 @@ def test_unpaid_and_total(con, shop, monkeypatch):
         assert "Всего" in a and paid in a and wait in a and gone not in a, text
     for text in ("какая минимальная сумма заказа?", "почему заказ не оплачен?", "какая сумма заказа для бесплатной доставки?", "не могу оплатить заказ"):
         assert not rules.orders_question(text), text
+
+
+def test_cancel_dialogue_money_and_undo(con, shop, monkeypatch):
+    monkeypatch.setattr(llm, "classify", fake("cancellation", "cancel_order"))
+    _, num = shop["make"](status="new", payment_status="paid")
+    support.handle(con, CHAT, "отмените заказ")
+    monkeypatch.setattr(llm, "classify", boom)
+    a = support.handle(con, CHAT, "а деньги вернёте?")
+    assert "3–10" in a.text and len(a.buttons) == 2
+    assert "отменён" in support.handle(con, CHAT, "да").text
+    assert "восстановить нельзя" in support.handle(con, CHAT, "ой, верните обратно").text
+
+
+def test_undo_question_never_offers_another_cancel(con, shop, monkeypatch):
+    shop["make"](status="new")
+    monkeypatch.setattr(llm, "classify", fake("cancellation", "cancel_order"))
+    a = support.handle(con, CHAT, "я случайно отменил заказ, верните обратно")
+    assert "восстановить нельзя" in a.text and not a.buttons
+
+
+def test_solved_and_shock(con, shop, monkeypatch):
+    for text in ("спасибо, разобрался сам", "а, всё, заработал", "как дела?", "чё молчите"):
+        assert rules.small_talk(text), text
+    for text in ("так и не заработал", "я не разобрался"):
+        assert "рад" not in rules.small_talk(text), text
+    assert rules.must_escalate("наушники бьют током в ухо")[2] == "critical"
+    monkeypatch.setattr(llm, "classify", boom)
+    shop["make"](status="new"); shop["make"](status="shipped", payment_status="paid")
+    monkeypatch.setattr(llm, "classify", fake("delivery", "check_order_status"))
+    assert "О каком заказе" in support.handle(con, CHAT, "где мой заказ").text
+    assert "Ваши заказы" in support.handle(con, CHAT, "все").text

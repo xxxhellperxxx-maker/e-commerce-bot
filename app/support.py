@@ -257,7 +257,7 @@ def _route(con, tid, m, text, customer, photo):
         return _escalate(con, tid, "Решение модели")
     if cat == "off_topic" or act == "refuse_off_topic" or rules.OFF_TOPIC.search(t):
         return _reply(con, tid, rules.REFUSAL, category="off_topic", action="refuse_off_topic")
-    if act in ("provide_information", "request_additional_info") and "?" not in text and (m["sentiment"] == "positive" and not rules.TROUBLE.search(t) or rules.is_praise(text)):
+    if act in ("provide_information", "request_additional_info") and "?" not in text and (m["sentiment"] == "positive" and not rules.TROUBLE.search(t) or m["sentiment"] != "negative" and rules.is_praise(text)):
         return _reply(con, tid, rules.THANKS)
     known = {r["code"] for r in con.execute("SELECT code FROM promo_codes")}
     if act == "check_promo_code" or rules.promo_code(text, known) in known or (cat == "promo_code" and act == "request_additional_info"):
@@ -266,7 +266,21 @@ def _route(con, tid, m, text, customer, photo):
     mine = _orders_by_product(con, customer, text)
     if act in ("provide_information", "request_additional_info") and (facts := _product_facts(con, t)):
         return _reply(con, tid, HI + facts, action="provide_information")
-    if re.search(r"посовет\w* .{0,20}(подар|товар|купить)|что .{0,15}(подарить|купить|выбрать)", t):
+    if cat in ("cancellation", "refund", "delivery") and rules.CANCEL_UNDO.search(t):
+        return _reply(con, tid, HI + rules.NO_UNDO, action="provide_information")
+    if cat == "refund" and re.search(r"сколько .{0,20}(ждать|ид[её]т|идут|занимает).{0,30}(деньг|денег|возврат)|(деньг|денег|возврат)\w* .{0,20}сколько .{0,15}ждать", t):
+        waiting_refund = customer and [o for o in db.customer_orders(con, customer["id"]) if o["payment_status"] == "refund_pending" or o["status"] == "return_requested"]
+        if not waiting_refund:
+            return _reply(con, tid, rules.faq("refund", "когда вернутся деньги"), action="provide_information")
+        act = "refund_status"
+    if cat == "payment" and re.search(r"цен\w* .{0,25}(друг|больше|выше|не та)|(взяли|списали|сняли) .{0,12}больше|больше денег", t):
+        return _reply(con, tid, SORRY + "Пришлите, пожалуйста, название товара и скриншот с ценой: мы проверим расхождение.", "waiting", "details")
+    if cat in ("product_issue", "other", "delivery") and act != "check_order_status" and re.search(r"(добав|долож)\w* .{0,20}заказ|(поменя|обменя)\w* .{0,40}(цвет|размер|друг)", t) and not rules.TROUBLE.search(t):
+        return _reply(con, tid, HI + "Изменить состав заказа или обменять товар сам я не могу. Напишите «позовите оператора», и я передам просьбу сотруднику.", action="provide_information")
+    if mine and re.search(r"г\*|говн|дерьм|отстой|фигн|хлам", t):
+        cat, act = "product_issue", "request_additional_info"
+        _update(con, tid, category=cat)
+    if cat != "delivery" and re.search(r"(что|какие товары).{0,15}(есть )?(у вас )?(есть )?(в наличии|прода[её]те|в продаже)|какие товары .{0,10}(есть|прода)|посовет\w* .{0,20}(подар|товар|купить)|что .{0,15}(подарить|купить|выбрать)", t):
         goods = con.execute("SELECT name, price FROM products WHERE stock>0 ORDER BY id LIMIT 5").fetchall()
         if goods:
             return _reply(con, tid, HI + "Сейчас в наличии:\n" + "\n".join(f"• {g['name']}, " + f"{g['price']:,} ₽".replace(",", " ") for g in goods) + "\nПодробности есть на страницах товаров.", category="other", action="provide_information")
@@ -376,6 +390,18 @@ def handle(con, chat_id, text, photo="", customer_id=None):
             first = con.execute("SELECT text FROM messages WHERE ticket_id=? ORDER BY id LIMIT 1", (last["id"],)).fetchone()["text"]
             _message(con, last["id"], "customer", original)
             return _do(con, last["id"], waiting.split(":")[1], chosen[0], first)
+    if waiting.startswith("order:") and customer and re.fullmatch(r"\W*(все|про все|все сразу|все заказы|любой|обо всех)\W*", rules.norm(text)):
+        _message(con, last["id"], "customer", original)
+        return _reply(con, last["id"], "Ваши заказы:\n\n" + orders_list(con, customer))
+    if customer and last and last["order_id"] and (rules.UNDO.fullmatch(rules.norm(text)) or waiting.startswith("confirm:cancel") and re.search(r"деньг", rules.norm(text)) and "?" in text):
+        order = con.execute("SELECT * FROM orders WHERE id=? AND customer_id=?", (last["order_id"], customer["id"])).fetchone()
+        if order and order["status"] == "cancelled" and last["action"] == "cancel_order":
+            _message(con, last["id"], "customer", original)
+            return _reply(con, last["id"], rules.NO_UNDO)
+        if order and waiting and re.search(r"деньг", rules.norm(text)):
+            money = "Да, деньги вернутся в течение 3–10 рабочих дней тем же способом." if order["payment_status"] == "paid" else "Этот заказ ещё не оплачен, поэтому возвращать нечего."
+            _message(con, last["id"], "customer", original)
+            return _reply(con, last["id"], f"{money} Отменить заказ №{order['number']}?", "waiting", waiting, [("Да, отменить", f"y:{last['id']}"), ("Нет", f"n:{last['id']}")])
     # возврат только что оформлен, и клиент спрашивает о деньгах: речь о том же заказе
     if customer and last and last["order_id"] and len(text) < 45 and rules.REFUND_WHEN.fullmatch(rules.norm(text)):
         order = con.execute("SELECT * FROM orders WHERE id=? AND customer_id=?", (last["order_id"], customer["id"])).fetchone()
