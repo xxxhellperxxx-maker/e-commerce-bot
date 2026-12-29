@@ -57,6 +57,13 @@ def order_line(order):
     return f"№{order['number']}: {db.ORDER_STATUS[order['status']].lower()}, {db.PAYMENT_STATUS[order['payment_status']].lower()}"
 
 
+def orders_list(con, customer):
+    if not customer:
+        return "Аккаунт пока не привязан. Откройте бота по личной ссылке от магазина."
+    rows = db.customer_orders(con, customer["id"])[:15]
+    return "\n\n".join(order_line(o) + "\n" + "\n".join(f"• {i['name']} × {i['qty']}" for i in db.order_items(con, o["id"])) for o in rows) or "У вас пока нет заказов."
+
+
 def _same_word(a, b):
     """Одно слово в разных формах: куртка - куртку, пылесос - пылесосом. Но не город - городской."""
     k = len(os.path.commonprefix((a, b)))
@@ -322,7 +329,7 @@ def handle(con, chat_id, text, photo="", customer_id=None):
 
     # модель вызываем до первой записи, чтобы не держать базу занятой
     rule, model, raw, error, started = rules.must_escalate(text), None, "", "", time.monotonic()
-    simple = "greeting" if rules.is_greeting(text) else "photo" if photo and not text else "unsubscribe" if not rule and rules.is_unsubscribe(text) else ""
+    simple = "greeting" if rules.is_greeting(text) else "photo" if photo and not text else "unsubscribe" if not rule and rules.is_unsubscribe(text) else "orders" if not rule and not photo and rules.asks_my_orders(text) else ""
     if not simple:
         try:
             model, raw = llm.classify(_for_model(text))
@@ -359,6 +366,9 @@ def handle(con, chat_id, text, photo="", customer_id=None):
         return _escalate(con, tid, "Правило: " + why, extra, category=cat or m["category"], priority=max(prio, m["priority"], key=["low", "medium", "high", "critical"].index))
     if simple == "greeting":
         return _reply(con, tid, HI + "Я помогу с заказом, доставкой, оплатой, возвратом, гарантией и промокодами. Что вас интересует?", priority="low")
+    if simple == "orders":
+        listed = orders_list(con, customer)
+        return _reply(con, tid, HI + ("Ваши заказы:\n\n" if listed.startswith("№") else "") + listed, category="delivery", priority="low", action="check_order_status")
     if simple == "photo":
         return _reply(con, tid, "Получил фото. Опишите, пожалуйста, что случилось, и укажите номер заказа.", "waiting", "details", category="product_issue")
     if simple == "unsubscribe":

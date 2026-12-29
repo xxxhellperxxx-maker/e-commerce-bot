@@ -451,3 +451,17 @@ def test_reply_goes_to_operator_who_wrote_last(con, shop, monkeypatch):
     monkeypatch.setattr(llm, "classify", boom)
     a = support.handle(con, CHAT, "да, всё хорошо")
     assert a.ticket_id == first.ticket_id and not a.text
+
+
+def test_my_orders_question_lists_orders(con, shop, monkeypatch):
+    monkeypatch.setattr(llm, "classify", boom)
+    assert "пока нет заказов" in support.handle(con, CHAT, "я что-то заказывал?").text
+    _, num = shop["make"](status="shipped", payment_status="paid")
+    for text in ("я что-то заказывал?", "что я заказывал?", "Какие у меня заказы?", "покажи мои заказы", "мои заказы", "у меня есть заказы?",
+                 "я заказывал что-нибудь?", "сколько у меня заказов", "история заказов", "я у вас что-нибудь покупал?"):
+        a = support.handle(con, CHAT, text)
+        assert num in a.text and "Чайник" in a.text, text
+    assert "не привязан" in support.handle(con, 4242, "какие у меня заказы?").text
+    for text in ("то, что я заказывал, не пришло", "где мои заказы?", "какие заказы можно вернуть?", "есть ли доставка заказов в Казань?",
+                 "есть скидка на первый заказ?", "что с заказом 48213?", "хочу сделать заказ", "покажите, как отменить заказ"):
+        assert not rules.asks_my_orders(text), text

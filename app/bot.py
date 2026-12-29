@@ -44,11 +44,7 @@ async def start(message: Message, command: CommandObject):
 
 
 def orders_text(con, chat_id):
-    c = con.execute("SELECT * FROM customers WHERE telegram_id=?", (chat_id,)).fetchone()
-    if not c:
-        return "Аккаунт пока не привязан. Откройте бота по личной ссылке от магазина."
-    rows = db.customer_orders(con, c["id"])
-    return "\n\n".join(support.order_line(o) + "\n" + "\n".join(f"• {i['name']} × {i['qty']}" for i in db.order_items(con, o["id"])) for o in rows[:15]) or "У вас пока нет заказов."
+    return support.orders_list(con, con.execute("SELECT * FROM customers WHERE telegram_id=?", (chat_id,)).fetchone())
 
 
 @dp.message(Command("orders"))
