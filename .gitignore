@@ -1,0 +1,10 @@
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+app/data/
+models/*.gguf
+.DS_Store
+.claude/
+# исходная выборка Wildberries: пересоздаётся через fetch_real.py, может содержать контакты покупателей
+data_real/raw/*.sample.jsonl

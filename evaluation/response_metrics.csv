@@ -1,0 +1,9 @@
+test,model,n,response_quality,good_4_5,hallucination_rate
+все,base_fewshot,75,2.59,0.253,0.507
+все,fine_tuned,75,4.27,0.813,0.053
+final_test,base_fewshot,25,2.32,0.2,0.6
+final_test,fine_tuned,25,4.08,0.72,0.12
+synthetic_test,base_fewshot,25,2.8,0.32,0.56
+synthetic_test,fine_tuned,25,4.24,0.8,0.04
+real_test,base_fewshot,25,2.64,0.24,0.36
+real_test,fine_tuned,25,4.48,0.92,0.0

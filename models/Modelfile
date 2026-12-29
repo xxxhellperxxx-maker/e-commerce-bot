@@ -1,0 +1,4 @@
+# Промпт и формат сообщения приложение передаёт само (app/llm.py), поэтому здесь только файл модели.
+FROM ./ecommerce-support-q4_k_m.gguf
+PARAMETER temperature 0
+PARAMETER stop <|im_end|>

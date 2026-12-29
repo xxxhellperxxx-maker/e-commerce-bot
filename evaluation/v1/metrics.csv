@@ -1,0 +1,10 @@
+,synthetic_test,synthetic_test,real_test,real_test
+,base,fine_tuned,base,fine_tuned
+valid_json,0.013,1.0,0.0,1.0
+category_ok,0.0,0.822,0.0,0.794
+priority_ok,0.007,0.868,0.0,0.698
+sentiment_ok,0.013,0.967,0.0,0.952
+recommended_action_ok,0.007,0.776,0.0,0.889
+needs_human_ok,0.007,0.895,0.0,0.984
+entities_ok,0.836,1.0,1.0,1.0
+invented_number,0.0,0.013,0.0,0.0

@@ -1,0 +1,10 @@
+{% extends "base.html" %}{% block title %}Обращение {{ t.id }}{% endblock %}{% block main %}
+<h1>Обращение №{{ t.id }} <span class="tag {{ t.status }}">{{ TICKET[t.status] }}</span></h1>
+<div class="two"><div class="card"><div class="chat">{% for m in messages %}<div class="msg {{ m.sender }}"><small>{{ {"customer": "Клиент", "bot": "Бот", "operator": "Оператор"}[m.sender] }}, {{ m.created_at|dt }}{% if m.delivered == 0 %}, отправляется{% elif m.delivered == -1 %}, не доставлено: клиент заблокировал бота{% endif %}</small>{% if m.photo %}<img src="/uploads/{{ m.photo }}" alt="Фото клиента">{% endif %}{{ m.text }}</div>{% endfor %}</div>
+{% if t.status != "closed" %}<form method="post" action="/tickets/{{ t.id }}/reply" style="margin-top:18px"><label>Ответ клиенту<textarea name="text" required></textarea></label><p class="mut">После вашего ответа бот молчит в этом диалоге, пока вы не закроете обращение.</p><button>Отправить</button></form>
+<form method="post" action="/tickets/{{ t.id }}/close" style="margin-top:10px"><button class="sec">Закрыть обращение</button></form>{% endif %}</div>
+<div><div class="card"><h2>Разбор</h2><dl><dt>Клиент</dt><dd>{% if t.customer_id %}<a href="/customers/{{ t.customer_id }}">{{ t.customer }}</a>{% else %}Не привязан{% endif %}</dd>
+<dt>Категория</dt><dd>{{ CATEGORY.get(t.category, t.category) }}</dd><dt>Приоритет</dt><dd><span class="tag {{ t.priority }}">{{ PRIORITY.get(t.priority, t.priority) }}</span></dd><dt>Тон</dt><dd>{{ SENTIMENT.get(t.sentiment, t.sentiment) }}</dd><dt>Действие</dt><dd>{{ ACTION.get(t.action, "–") }}</dd>
+{% if t.number %}<dt>Заказ</dt><dd>№{{ t.number }}: {{ ORDER[t.order_status] }}, {{ PAYMENT[t.payment_status] }}</dd>{% endif %}{% if t.reason %}<dt>Почему оператор</dt><dd>{{ t.reason }}</dd>{% endif %}<dt>Время модели</dt><dd>{{ t.seconds }} с</dd></dl></div>
+{% if t.draft %}<div class="card"><h2>Текст модели</h2><p>{{ t.draft }}</p><p class="mut">Справочно. Клиенту ушёл ответ из переписки слева.</p></div>{% endif %}
+{% if t.model_raw %}<details class="card"><summary>Сырой ответ модели</summary><code>{{ t.model_raw }}</code></details>{% endif %}</div></div>{% endblock %}

@@ -1,0 +1,53 @@
+<View>
+  <Header value="Обращение клиента"/>
+  <Text name="text" value="$text"/>
+
+  <Header value="Категория"/>
+  <Choices name="category" toName="text" choice="single" showInline="true" required="true">
+    <Choice value="delivery"/>
+    <Choice value="refund"/>
+    <Choice value="payment"/>
+    <Choice value="cancellation"/>
+    <Choice value="product_issue"/>
+    <Choice value="warranty"/>
+    <Choice value="promo_code"/>
+    <Choice value="account"/>
+    <Choice value="other"/>
+    <Choice value="off_topic"/>
+  </Choices>
+
+  <Header value="Приоритет"/>
+  <Choices name="priority" toName="text" choice="single" showInline="true" required="true">
+    <Choice value="low"/><Choice value="medium"/><Choice value="high"/><Choice value="critical"/>
+  </Choices>
+
+  <Header value="Настроение клиента"/>
+  <Choices name="sentiment" toName="text" choice="single" showInline="true" required="true">
+    <Choice value="positive"/><Choice value="neutral"/><Choice value="negative"/>
+  </Choices>
+
+  <Header value="Рекомендуемое действие"/>
+  <Choices name="recommended_action" toName="text" choice="single" required="true">
+    <Choice value="provide_information" hint="Предоставить информацию"/>
+    <Choice value="check_order_status" hint="Проверить статус заказа"/>
+    <Choice value="initiate_refund" hint="Оформить возврат"/>
+    <Choice value="cancel_order" hint="Отменить заказ"/>
+    <Choice value="request_additional_info" hint="Запросить дополнительную информацию"/>
+    <Choice value="escalate_to_operator" hint="Передать оператору"/>
+    <Choice value="check_payment_status" hint="Проверить статус оплаты (запрос в БД)"/>
+    <Choice value="check_promo_code" hint="Проверить промокод (запрос в БД)"/>
+    <Choice value="refuse_off_topic" hint="Вежливо отказать (вне тематики магазина)"/>
+  </Choices>
+
+  <Header value="Нужен оператор?"/>
+  <Choices name="needs_human" toName="text" choice="single" showInline="true" required="true">
+    <Choice value="no"/><Choice value="yes"/>
+  </Choices>
+
+  <Header value="Извлечённые данные (если есть в тексте)"/>
+  <TextArea name="order_id" toName="text" rows="1" placeholder="Номер заказа, напр. №48213"/>
+  <TextArea name="promo_code" toName="text" rows="1" placeholder="Промокод, напр. SALE10"/>
+
+  <Header value="Идеальный ответ клиенту"/>
+  <TextArea name="ideal_response" toName="text" rows="5" editable="true" placeholder="Ответ по политике компании, без выдуманной информации"/>
+</View>
